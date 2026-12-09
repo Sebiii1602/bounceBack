@@ -649,10 +649,22 @@ describe('nextDayStakes', () => {
 
   it('rechnet mit dem offenen Tag, solange er nicht eingetragen ist', () => {
     const logs = [mkLog('2026-07-05', true)] // Momentum 55 nach gestern
-    expect(nextDayStakes(logs, null, TODAY)).toEqual({ gain: 5, cost: 4 })
+    expect(nextDayStakes(logs, null, TODAY)).toEqual({ gain: 5, cost: 4, week: null })
     // Heute schon eingetragen → es geht um morgen, ab dem neuen Stand
     const mitHeute = [...logs, mkLog(TODAY, true)]
     expect(nextDayStakes(mitHeute, null, TODAY).gain).toBeLessThan(5)
+  })
+
+  it('unten zählt der Zuwachs, oben der Weg zur perfekten Woche', () => {
+    expect(nextDayStakes(mkQuote(150, 0, 3), null, TODAY).week).toBe(null)
+    // 150 Tage am Stück, heute schon drin → 21 perfekte Wochen, die 22. bei Tag 154
+    expect(nextDayStakes(mkQuote(150, 1), null, TODAY).week).toEqual({ remaining: 4, next: true })
+  })
+
+  it('der Countdown beginnt nach einem Ausrutscher wieder bei sieben', () => {
+    const logs = [...mkQuote(150, 1).slice(0, -1), mkLog(TODAY, false)]
+    const stakes = nextDayStakes(logs, null, TODAY)
+    expect(stakes.week).toEqual({ remaining: 7, next: true })
   })
 
   it('Ziel-Habits kennen keinen Ausrutscher', () => {

@@ -272,7 +272,7 @@ export function HabitLogCard({ habit }: { habit: Habit }) {
             everyDay={isGoal}
             label={copy.today.trailLabel(TRAIL_DAYS)}
           />
-          {pauseBis === null && <StakesLine stakes={stakes} className="mt-2" />}
+          {pauseBis === null && <StakesLine stakes={stakes} goal={isGoal} className="mt-2" />}
         </div>
       )}
       <WeekProgress

@@ -100,7 +100,10 @@ export const copy = {
       string
     >,
     stakeGain: 'Nächster guter Tag',
-    stakeTop: 'Ganz oben — jetzt zählt Halten',
+    stakeWeek: (next: boolean) => (next ? 'Bis zur nächsten perfekten Woche' : 'Bis zur perfekten Woche'),
+    stakeWeekDays: (n: number) => (n === 1 ? 'noch 1 Tag' : `noch ${n} Tage`),
+    stakeWeekTimes: (n: number) => `noch ${n}×`,
+    stakeWeekDone: 'Diese Woche ist perfekt',
     stakeCost: (n: number) => `Ein Ausrutscher kostet −${n}`,
     trailLabel: (n: number) => `Momentum der letzten ${n} Tage`,
   },
@@ -125,7 +128,7 @@ export const copy = {
     momentumHint: 'Folgt deinen letzten Wochen — steigt mit guten Tagen, dippt bei Ausrutschern, stürzt nie ab.',
     momentumInfoLabel: 'Was ist Momentum?',
     momentumInfo:
-      'Der Ball zeigt, wie es gerade läuft. Jeder eingetragene Tag zieht ihn ein Stück zu sich: ein On-track-Tag (auch Special Days) nach oben, ein Ausrutscher nach unten — je nach Stärke unterschiedlich weit. Neuere Tage wiegen dabei schwerer als alte. Aus einem Tief kommst du schnell hoch, weil dort jeder gute Tag viel bringt; weiter oben wird Halten zäher, und ein Ausrutscher kostet oben mehr als unten. Deshalb ändert sich die Zahl hinter „Nächster guter Tag“ ständig. Tage ohne Eintrag ändern nichts. Kurz: Die 30-Tage-% zeigen deinen Schnitt, der Ball zeigt die Richtung.',
+      'Der Ball zeigt, wie es gerade läuft. Jeder eingetragene Tag zieht ihn ein Stück zu sich: ein On-track-Tag (auch Special Days) nach oben, ein Ausrutscher nach unten — je nach Stärke unterschiedlich weit. Neuere Tage wiegen dabei schwerer als alte. Aus einem Tief kommst du schnell hoch, weil dort jeder gute Tag viel bringt; weiter oben wird Halten zäher, und ein Ausrutscher kostet oben mehr als unten. Deshalb ändert sich die Zahl hinter „Nächster guter Tag“ ständig — und weit oben, wo ein guter Tag den Ball kaum noch hebt, zeigt die Zeile stattdessen, wie weit es bis zur nächsten perfekten Woche ist. Tage ohne Eintrag ändern nichts. Kurz: Die 30-Tage-% zeigen deinen Schnitt, der Ball zeigt die Richtung.',
     trailFrom: (n: number) => `vor ${n} Tagen`,
     trailToday: 'heute',
     trailYesterday: 'gestern',

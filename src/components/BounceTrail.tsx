@@ -125,15 +125,38 @@ export function BounceTrail({
   )
 }
 
-/** „Nächster guter Tag +4“ — die Gewinnseite groß, der Ausrutscher klein. */
-export function StakesLine({ stakes, className = '' }: { stakes: Stakes; className?: string }) {
-  const oben = stakes.gain < 1
+/**
+ * „Nächster guter Tag +4“ — die Gewinnseite groß, der Ausrutscher klein.
+ * Weit oben, wo ein guter Tag den Ball kaum noch hebt, zählt stattdessen der
+ * Weg zur nächsten perfekten Woche: So bringt jeder gute Tag sichtbar etwas,
+ * auch wenn es schon gut läuft.
+ */
+export function StakesLine({
+  stakes,
+  goal = false,
+  className = '',
+}: {
+  stakes: Stakes
+  /** Ziel-Habits zählen Einheiten statt Tage. */
+  goal?: boolean
+  className?: string
+}) {
+  const { week } = stakes
+  const [links, rechts] =
+    week === null
+      ? [copy.today.stakeGain, `+${stakes.gain}`]
+      : week.remaining === 0
+        ? [copy.today.stakeWeekDone, null]
+        : [
+            copy.today.stakeWeek(week.next),
+            goal ? copy.today.stakeWeekTimes(week.remaining) : copy.today.stakeWeekDays(week.remaining),
+          ]
   return (
     <div className={className}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-ink">{oben ? copy.today.stakeTop : copy.today.stakeGain}</span>
-        {!oben && (
-          <span className="text-lg font-semibold tabular-nums text-track-deep">+{stakes.gain}</span>
+        <span className="text-sm text-ink">{links}</span>
+        {rechts !== null && (
+          <span className="shrink-0 text-lg font-semibold tabular-nums text-track-deep">{rechts}</span>
         )}
       </div>
       {stakes.cost !== null && stakes.cost > 0 && (

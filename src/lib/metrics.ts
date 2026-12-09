@@ -588,6 +588,52 @@ export interface Stakes {
   gain: number
   /** Wie weit ein Ausrutscher (mittel) ihn senkt — null bei Ziel-Habits. */
   cost: number | null
+  /**
+   * Weit oben bringt ein guter Tag dem Momentum kaum noch etwas — dort zählt
+   * stattdessen der Weg zur nächsten perfekten Woche. null, solange der
+   * Zuwachs noch spürbar ist.
+   */
+  week: WeekStake | null
+}
+
+export interface WeekStake {
+  /** Gute Tage (bzw. Einheiten bei Ziel-Habits) bis zur nächsten perfekten Woche; 0 = steht schon. */
+  remaining: number
+  /** Gab es schon eine? Dann heißt es „nächste“. */
+  next: boolean
+}
+
+/**
+ * Ab hier wechselt die Zeile auf die perfekte Woche. Ein „+2“ fühlt sich nach
+ * nichts an — genau dann, wenn es gut läuft, soll ein guter Tag aber sichtbar
+ * etwas bringen.
+ */
+export const STAKES_WEEK_BELOW = 3
+
+const simLog = (date: string): LogEntry => ({
+  id: `sim-${date}`,
+  habit_id: '',
+  date,
+  rated: true,
+  on_track: true,
+  paused: false,
+  special: false,
+  severity: null,
+  trigger_tags: [],
+  note: null,
+  created_at: '',
+  updated_at: '',
+})
+
+/** Wie viele gute Tage ab `from` bis zur nächsten perfekten Woche? Ausprobiert statt nachgerechnet, damit es exakt zu `perfectWeekCount` passt. */
+function daysToPerfectWeek(logs: LogEntry[], from: string): WeekStake {
+  const jetzt = perfectWeekCount(logs)
+  const extra: LogEntry[] = []
+  for (let n = 1; n <= 7; n++) {
+    extra.push(simLog(shiftKey(from, n - 1)))
+    if (perfectWeekCount([...logs, ...extra]) > jetzt) return { remaining: n, next: jetzt > 0 }
+  }
+  return { remaining: 7, next: jetzt > 0 }
 }
 
 /**
@@ -612,13 +658,22 @@ export function nextDayStakes(
       return reihe.length > 0 ? reihe[reihe.length - 1]!.value : MOMENTUM.start
     }
     const mit = new Map(map).set(simDay, { kind: 'on', severity: 2 })
-    return { gain: Math.round(letzter(mit) - letzter(map)), cost: null }
+    const gain = Math.round(letzter(mit) - letzter(map))
+    if (gain >= STAKES_WEEK_BELOW) return { gain, cost: null, week: null }
+    const { done, target: soll } = weekGoalProgress(logs, target, day)
+    return {
+      gain,
+      cost: null,
+      week: { remaining: Math.max(0, soll - done), next: goalPerfectWeeks(logs, target) > 0 },
+    }
   }
   const simDay = map.has(day) ? shiftKey(day, 1) : day
   const base = currentMomentumRaw(logs, shiftKey(simDay, -1))
+  const gain = Math.round(MOMENTUM.rate * (MOMENTUM.onTarget - base))
   return {
-    gain: Math.round(MOMENTUM.rate * (MOMENTUM.onTarget - base)),
+    gain,
     cost: Math.round(MOMENTUM.rate * (base - MOMENTUM.offTarget[2])),
+    week: gain < STAKES_WEEK_BELOW ? daysToPerfectWeek(logs, simDay) : null,
   }
 }
 

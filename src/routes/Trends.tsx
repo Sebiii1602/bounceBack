@@ -232,7 +232,7 @@ export function Trends() {
                 <span>{anchor === todayKey() ? copy.trend.trailToday : copy.trend.trailYesterday}</span>
               </div>
             </div>
-            <StakesLine stakes={stakes} className="mt-3 border-t border-line pt-3" />
+            <StakesLine stakes={stakes} goal={isGoal} className="mt-3 border-t border-line pt-3" />
             {lage !== null && <p className="mt-3 text-sm leading-relaxed text-soft">{lage}</p>}
           </Card>
 
