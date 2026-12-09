@@ -698,6 +698,124 @@ export function momentumDirection(
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// Jahresansicht: immer ein Kalenderjahr, ab dem 1. Januar
+// ──────────────────────────────────────────────────────────────────────────
+
+/** Ein Kästchen im Jahresraster. `future` = liegt noch vor einem. */
+export type YearCellState = DayKind | 'special' | 'none' | 'future'
+
+export interface YearCell {
+  date: string
+  state: YearCellState
+}
+
+export interface YearReview {
+  year: number
+  /** Läuft das Jahr noch? Dann ist alles ein Zwischenstand. */
+  laufend: boolean
+  /** Letzter Tag, der zählt: heute (bzw. der Ankertag) oder der 31.12. */
+  bis: string
+  /** Tage vom 1.1. bis `bis` — 0, wenn das Jahr noch gar nicht begonnen hat. */
+  tage: number
+  /** Tage im ganzen Jahr (365/366). */
+  tageGesamt: number
+  pct: number | null
+  /** Quote des ganzen Vorjahres — null, wenn es dort nichts gibt. */
+  prevPct: number | null
+  onTrack: number
+  slips: number
+  perfectWeeks: number
+  bestStreak: number
+  /** Zwölf Monate, jeder mit seinen Tagen — fürs Jahresraster. */
+  months: YearCell[][]
+}
+
+const tageZwischen = (von: string, bis: string): number =>
+  Math.round((parseKey(bis).getTime() - parseKey(von).getTime()) / 86_400_000) + 1
+
+/** Quote eines Kalenderjahres bis `today` — wie beim Monat, nur länger. */
+function yearPct(
+  logs: LogEntry[],
+  year: number,
+  target: number | null,
+  today: string,
+): number | null {
+  const from = `${year}-01-01`
+  if (from > today) return null
+  const ende = `${year}-12-31`
+  const bis = ende > today ? today : ende
+  if (target !== null) return goalPeriodPct(logs, target, tageZwischen(from, bis), bis)
+  const map = logMap(logs)
+  let on = 0
+  let ab = 0
+  for (let d = from; d <= bis; d = shiftKey(d, 1)) {
+    const v = map.get(d)
+    if (v === undefined || v.kind === 'paused') continue
+    if (v.kind === 'on') on++
+    else ab++
+  }
+  return on + ab === 0 ? null : Math.round((on / (on + ab)) * 100)
+}
+
+/**
+ * Das Kalenderjahr auf einen Blick. Anders als die rollierenden Fenster fängt
+ * es am 1. Januar bei null an — genau der Rahmen, in dem man sich etwas
+ * vornimmt. Verglichen wird mit dem ganzen Vorjahr.
+ */
+export function yearReview(
+  logs: LogEntry[],
+  year: number,
+  target: number | null = null,
+  today = todayKey(),
+): YearReview {
+  const from = `${year}-01-01`
+  const ende = `${year}-12-31`
+  const laufend = ende > today
+  const bis = laufend ? today : ende
+  const begonnen = from <= bis
+  const map = logMap(logs)
+  const special = new Set(
+    logs.filter((l) => isRated(l) && l.special && !l.paused).map((l) => l.date),
+  )
+
+  const months: YearCell[][] = Array.from({ length: 12 }, () => [])
+  let onTrack = 0
+  let slips = 0
+  for (let d = from; d <= ende; d = shiftKey(d, 1)) {
+    const v = map.get(d)
+    let state: YearCellState
+    if (d > bis) state = 'future'
+    else if (v === undefined) state = 'none'
+    else if (v.kind === 'on' && special.has(d)) state = 'special'
+    else state = v.kind
+    if (d <= bis && v !== undefined) {
+      if (v.kind === 'on') onTrack++
+      else if (v.kind === 'off') slips++
+    }
+    months[Number(d.slice(5, 7)) - 1]!.push({ date: d, state })
+  }
+
+  return {
+    year,
+    laufend,
+    bis,
+    tage: begonnen ? tageZwischen(from, bis) : 0,
+    tageGesamt: tageZwischen(from, ende),
+    pct: begonnen ? yearPct(logs, year, target, bis) : null,
+    prevPct: yearPct(logs, year - 1, target, today),
+    onTrack,
+    slips,
+    perfectWeeks: !begonnen
+      ? 0
+      : target === null
+        ? perfectWeeksIn(map, from, bis)
+        : goalPerfectWeeksIn(map, target, from, bis),
+    bestStreak: begonnen ? bestStreakIn(map, from, bis) : 0,
+    months,
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // Monatsrückblick
 // ──────────────────────────────────────────────────────────────────────────
 

@@ -34,10 +34,36 @@ export function BounceTrail({
 }) {
   if (points.length < 2) return null
 
-  const werte = points.map((p) => p.value)
+  const schritt = (W - 2 * PAD_X) / Math.max(1, slots - 1)
+  // Bei 60/90 Tagen wären Bögen nur Rauschen — dann eine ruhige Linie
+  const eng = schritt < 7
+  // Über ein ganzes Jahr wird selbst die Linie zum Seismografen: dann zu
+  // Wochenschnitten zusammenfassen, damit man die Richtung sieht.
+  const sehrEng = schritt < 3
+  const letzter = points.length - 1
+
+  type Knoten = { i: number; value: number }
+  let knoten: Knoten[]
+  if (sehrEng) {
+    const korb = Math.ceil(4 / schritt)
+    knoten = []
+    for (let b = 0; b < letzter; b += korb) {
+      const stueck = points.slice(b, Math.min(b + korb, letzter))
+      const mittel = stueck.reduce((sum, p) => sum + p.value, 0) / stueck.length
+      knoten.push({ i: b + (stueck.length - 1) / 2, value: mittel })
+    }
+    knoten.push({ i: letzter, value: points[letzter]!.value })
+  } else {
+    // Knoten = Tage mit Eintrag (bzw. jeder Tag) plus heute als Ball
+    knoten = points
+      .map((p, i) => ({ i, value: p.value, state: p.state }))
+      .filter(({ state, i }) => everyDay || state !== 'none' || i === letzter)
+  }
+
+  const werte = sehrEng ? knoten.map((k) => k.value) : points.map((p) => p.value)
   let lo = Math.max(0, Math.min(...werte) - 6)
   let hi = Math.min(100, Math.max(...werte) + 6)
-  const MIN_SPANNE = 30
+  const MIN_SPANNE = sehrEng ? 40 : 30
   if (hi - lo < MIN_SPANNE) {
     const fehlt = MIN_SPANNE - (hi - lo)
     lo = Math.max(0, lo - fehlt / 2)
@@ -47,29 +73,20 @@ export function BounceTrail({
 
   const ballR = Math.min(8, height / 8)
   const padY = ballR + 2
-  const schritt = (W - 2 * PAD_X) / Math.max(1, slots - 1)
   const versatz = slots - points.length
   const x = (i: number) => PAD_X + (versatz + i) * schritt
   const y = (v: number) => padY + (1 - (v - lo) / (hi - lo)) * (height - 2 * padY)
 
-  const letzter = points.length - 1
-  // Knoten = Tage mit Eintrag (bzw. jeder Tag) plus heute als Ball
-  const knoten = points
-    .map((p, i) => ({ p, i }))
-    .filter(({ p, i }) => everyDay || p.state !== 'none' || i === letzter)
-
-  // Bei 60/90 Tagen wären Bögen nur Rauschen — dann eine ruhige Linie
-  const eng = schritt < 7
   const pfad = eng
-    ? knoten.map(({ p, i }, k) => `${k === 0 ? 'M' : 'L'}${x(i)},${y(p.value)}`).join(' ')
+    ? knoten.map(({ i, value }, k) => `${k === 0 ? 'M' : 'L'}${x(i)},${y(value)}`).join(' ')
     : knoten
         .slice(1)
-        .map(({ p, i }, k) => {
+        .map(({ i, value }, k) => {
           const a = knoten[k]!
           const x1 = x(a.i)
-          const y1 = y(a.p.value)
+          const y1 = y(a.value)
           const x2 = x(i)
-          const y2 = y(p.value)
+          const y2 = y(value)
           const sprung = Math.min(10, (x2 - x1) * 0.45)
           return `M${x1},${y1} Q${(x1 + x2) / 2},${Math.min(y1, y2) - sprung} ${x2},${y2}`
         })
@@ -92,10 +109,11 @@ export function BounceTrail({
         strokeWidth={1.2}
         strokeDasharray={eng ? undefined : '2 2.5'}
         strokeLinecap="round"
-        opacity={eng ? 0.6 : 1}
+        strokeLinejoin="round"
+        opacity={eng ? 0.7 : 1}
       />
       {points.map((p, i) => {
-        if (i === letzter || p.state === 'none') return null
+        if (i === letzter || p.state === 'none' || sehrEng) return null
         // Bei engem Raster nur die Ausnahmen zeigen, sonst wird es ein Teppich
         if (eng && p.state === 'on') return null
         const farbe =

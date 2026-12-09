@@ -17,16 +17,19 @@ import {
   rollingSeries,
   tagStats,
   weekdayStats,
+  yearReview,
 } from '../lib/metrics'
 import type { LogEntry } from '../lib/types'
 import { Card, PageTitle, SectionLabel } from '../components/ui'
 import { HabitSwitcher } from '../components/HabitSwitcher'
 import { TrendChart } from '../components/TrendChart'
 import { BounceTrail, StakesLine } from '../components/BounceTrail'
-import { MonthReview } from '../components/MonthReview'
+import { MonthReview, Pfeil, Stat } from '../components/MonthReview'
+import { YearGrid } from '../components/YearGrid'
 
-const SPANS = [30, 60, 90] as const
+const SPANS = [30, 60, 90, 'jahr'] as const
 type Span = (typeof SPANS)[number]
+type Tage = Exclude<Span, 'jahr'>
 
 function PatternsCard({ logs, showDetails }: { logs: LogEntry[]; showDetails: boolean }) {
   const relapses = relapseLogs(logs)
@@ -92,17 +95,9 @@ function PatternsCard({ logs, showDetails }: { logs: LogEntry[]; showDetails: bo
   )
 }
 
-/** Veränderung gegenüber dem gleich langen Zeitraum davor. */
-function DeltaChip({ delta, span }: { delta: number | null; span: Span }) {
-  if (delta === null) {
-    return <span className="text-xs text-faint">{copy.trend.deltaNone(span)}</span>
-  }
-  const text =
-    delta > 0
-      ? copy.trend.deltaUp(delta, span)
-      : delta < 0
-        ? copy.trend.deltaDown(delta, span)
-        : copy.trend.deltaFlat(span)
+/** Veränderung gegenüber dem Vergleichszeitraum — Text kommt vom Aufrufer. */
+function DeltaChip({ delta, text }: { delta: number | null; text: string }) {
+  if (delta === null) return <span className="text-xs text-faint">{text}</span>
   const ton =
     delta > 0
       ? 'bg-track-soft text-track-deep'
@@ -111,6 +106,22 @@ function DeltaChip({ delta, span }: { delta: number | null; span: Span }) {
         : 'bg-paper text-soft'
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ton}`}>{text}</span>
 }
+
+function deltaText(delta: number | null, span: Tage): string {
+  if (delta === null) return copy.trend.deltaNone(span)
+  if (delta > 0) return copy.trend.deltaUp(delta, span)
+  if (delta < 0) return copy.trend.deltaDown(delta, span)
+  return copy.trend.deltaFlat(span)
+}
+
+function deltaYearText(delta: number | null, vorjahr: number): string {
+  if (delta === null) return copy.trend.deltaYearNone(vorjahr)
+  if (delta > 0) return copy.trend.deltaYearUp(delta, vorjahr)
+  if (delta < 0) return copy.trend.deltaYearDown(delta, vorjahr)
+  return copy.trend.deltaYearFlat(vorjahr)
+}
+
+const jahrVon = (key: string): number => Number(key.slice(0, 4))
 
 export function Trends() {
   const habits = useLiveQuery(async () => sortHabits(await db.habits.toArray()), [])
@@ -124,6 +135,7 @@ export function Trends() {
     [selected?.id],
   )
   const [span, setSpan] = useState<Span>(30)
+  const [jahr, setJahr] = useState(() => jahrVon(todayKey()))
   const [momentumInfoOpen, setMomentumInfoOpen] = useState(false)
   const revealed = useRevealed()
 
@@ -132,32 +144,49 @@ export function Trends() {
   const zeigeDetails = selected ? mayShowDetails(selected, revealed) : true
   // Kurve endet am letzten eintragbaren Tag: heute bei Aktiv-Habits, sonst gestern
   const anchor = selected?.log_same_day || isGoal ? todayKey() : yesterdayKey()
+  const istJahr = span === 'jahr'
+  const tageSpan: Tage = istJahr ? 30 : span
 
+  const review = useMemo(
+    () => yearReview(logs ?? [], jahr, target, anchor),
+    [logs, jahr, target, anchor],
+  )
   // Das Fenster folgt dem gewählten Zeitraum: „90 Tage" heißt 90-Tage-Quote,
   // nicht 30-Tage-Quote in einem 90-Tage-Ausschnitt. Dadurch ist der letzte
   // Punkt der Kurve immer genau die grosse Zahl darüber.
   const series = useMemo(
     () =>
       isGoal
-        ? goalSeries(logs ?? [], target, span, anchor)
-        : rollingSeries(logs ?? [], span, span, anchor),
-    [logs, span, anchor, isGoal, target],
+        ? goalSeries(logs ?? [], target, tageSpan, anchor)
+        : rollingSeries(logs ?? [], tageSpan, tageSpan, anchor),
+    [logs, tageSpan, anchor, isGoal, target],
   )
+  // Im Jahr läuft die Spur vom 1. Januar bis heute (bzw. bis Silvester)
+  const trailTage = istJahr ? review.tage : span
+  const trailEnde = istJahr ? review.bis : anchor
   const trail = useMemo(
-    () => momentumTrail(logs ?? [], target, span, anchor),
-    [logs, target, span, anchor],
+    () => momentumTrail(logs ?? [], target, Math.max(trailTage, 1), trailEnde),
+    [logs, target, trailTage, trailEnde],
   )
+  const erstesJahr = useMemo(() => {
+    const daten = (logs ?? []).map((l) => l.date).sort()
+    return daten.length > 0 ? jahrVon(daten[0]!) : jahrVon(todayKey())
+  }, [logs])
 
   if (habits === undefined || logs === undefined) return null
 
-  const pct = periodPct(logs, target, span, anchor)
-  const vorher = previousPeriodPct(logs, target, span, anchor)
+  const pct = periodPct(logs, target, tageSpan, anchor)
+  const vorher = previousPeriodPct(logs, target, tageSpan, anchor)
   const delta = pct === null || vorher === null ? null : pct - vorher
+  const yearDelta =
+    review.pct === null || review.prevPct === null ? null : review.pct - review.prevPct
+  // Ein vergangenes Jahr hat kein „morgen" und keine Richtung mehr
+  const jetzt = !istJahr || review.laufend
   const momentum = trail.length > 0 ? trail[trail.length - 1]!.value : 50
   // Momentum gegen den 30-Tage-Schnitt — bewusst fest, nicht am Umschalter
   // oben: Die Aussage „zieht gerade an" braucht einen stabilen Bezugspunkt.
   const schnitt30 = isGoal ? periodPct(logs, target, 30, anchor) : currentRollingPct(logs, 30, anchor)
-  const richtung = momentumDirection(logs, target, momentum, schnitt30)
+  const richtung = jetzt ? momentumDirection(logs, target, momentum, schnitt30) : null
   const lage =
     richtung === 'up'
       ? copy.trend.momentumAhead
@@ -167,6 +196,13 @@ export function Trends() {
           ? copy.trend.momentumEven
           : null
   const stakes = nextDayStakes(logs, target, anchor)
+  const trailVon = istJahr ? copy.trend.trailYearFrom : copy.trend.trailFrom(span)
+  const trailBis =
+    istJahr && !review.laufend
+      ? copy.trend.trailYearEnd
+      : anchor === todayKey()
+        ? copy.trend.trailToday
+        : copy.trend.trailYesterday
 
   return (
     <div>
@@ -188,12 +224,97 @@ export function Trends() {
                   span === n ? 'bg-ink text-card' : 'text-soft'
                 }`}
               >
-                {copy.trend.spanLabel(n)}
+                {n === 'jahr' ? copy.trend.spanYear : copy.trend.spanLabel(n)}
               </button>
             ))}
           </div>
 
-          <Card>
+          {istJahr ? (
+            <Card>
+              {erstesJahr < jahrVon(todayKey()) && (
+                <div className="-mt-1 mb-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    disabled={jahr <= erstesJahr}
+                    onClick={() => setJahr((j) => j - 1)}
+                    aria-label={copy.trend.yearPrev}
+                    className="rounded-md p-1.5 text-soft transition hover:bg-paper disabled:opacity-25"
+                  >
+                    <Pfeil nach="links" />
+                  </button>
+                  <span className="text-sm font-medium">{jahr}</span>
+                  <button
+                    type="button"
+                    disabled={jahr >= jahrVon(todayKey())}
+                    onClick={() => setJahr((j) => j + 1)}
+                    aria-label={copy.trend.yearNext}
+                    className="rounded-md p-1.5 text-soft transition hover:bg-paper disabled:opacity-25"
+                  >
+                    <Pfeil nach="rechts" />
+                  </button>
+                </div>
+              )}
+              <div className="text-4xl font-semibold tracking-tight">
+                {review.pct === null ? '–' : `${review.pct} %`}
+              </div>
+              <div className="mt-1 text-sm text-soft">
+                {isGoal ? copy.trend.headlineYearGoal(jahr) : copy.trend.headlineYear(jahr)}
+              </div>
+              <div className="mt-2">
+                <DeltaChip delta={yearDelta} text={deltaYearText(yearDelta, jahr - 1)} />
+              </div>
+              <div className="mt-4">
+                <YearGrid year={jahr} months={review.months} onTrack={review.onTrack} />
+              </div>
+              <p className="mt-2 text-xs text-faint">
+                {review.tage === 0
+                  ? copy.trend.yearNotStarted(jahr)
+                  : review.laufend
+                    ? copy.trend.yearRunning(review.tage, review.tageGesamt)
+                    : null}
+              </p>
+              {review.tage > 0 && (
+                <div className={`mt-3 grid gap-2 ${isGoal ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                  <Stat
+                    value={String(review.onTrack)}
+                    label={isGoal ? copy.month.statSessions : copy.month.statOnTrack}
+                  />
+                  <Stat
+                    value={String(review.perfectWeeks)}
+                    label={isGoal ? copy.month.statGoalWeeks : copy.month.statPerfect}
+                  />
+                  {!isGoal && (
+                    <Stat value={copy.month.streakDays(review.bestStreak)} label={copy.month.statStreak} />
+                  )}
+                </div>
+              )}
+            </Card>
+          ) : (
+            <Card>
+              <div className="text-4xl font-semibold tracking-tight">
+                {pct === null ? '–' : `${pct} %`}
+              </div>
+              <div className="mt-1 text-sm text-soft">
+                {isGoal ? copy.trend.headlineGoal(span) : copy.trend.headlinePct(span)}
+              </div>
+              <div className="mt-2">
+                <DeltaChip delta={delta} text={deltaText(delta, span)} />
+              </div>
+              <div className="-ml-2 mt-3">
+                <TrendChart
+                  data={series}
+                  tooltipLabel={isGoal ? copy.trend.tooltipGoal : undefined}
+                  reference={isGoal ? null : vorher}
+                />
+              </div>
+              <p className="mt-1 text-xs text-faint">
+                {isGoal ? copy.trend.curveGoal : copy.trend.curveDaily(span)}
+                {!isGoal && vorher !== null && <> {copy.trend.previousLine(vorher)}</>}
+              </p>
+            </Card>
+          )}
+
+          <Card className="mt-3">
             <div className="flex items-start justify-between">
               <SectionLabel>{copy.trend.momentum}</SectionLabel>
               <span className="ml-auto mr-1 text-sm text-soft">
@@ -219,44 +340,25 @@ export function Trends() {
                 {copy.trend.momentumInfo}
               </p>
             )}
-            <div className="mt-2">
-              <BounceTrail
-                points={trail}
-                slots={span}
-                height={110}
-                everyDay={isGoal}
-                label={copy.today.trailLabel(span)}
-              />
-              <div className="mt-1 flex justify-between text-[11px] text-faint">
-                <span>{copy.trend.trailFrom(span)}</span>
-                <span>{anchor === todayKey() ? copy.trend.trailToday : copy.trend.trailYesterday}</span>
+            {trail.length > 1 && (
+              <div className="mt-2">
+                <BounceTrail
+                  points={trail}
+                  slots={Math.max(trailTage, 2)}
+                  height={110}
+                  everyDay={isGoal}
+                  label={copy.today.trailLabel(trailTage)}
+                />
+                <div className="mt-1 flex justify-between text-[11px] text-faint">
+                  <span>{trailVon}</span>
+                  <span>{trailBis}</span>
+                </div>
               </div>
-            </div>
-            <StakesLine stakes={stakes} goal={isGoal} className="mt-3 border-t border-line pt-3" />
+            )}
+            {jetzt && (
+              <StakesLine stakes={stakes} goal={isGoal} className="mt-3 border-t border-line pt-3" />
+            )}
             {lage !== null && <p className="mt-3 text-sm leading-relaxed text-soft">{lage}</p>}
-          </Card>
-
-          <Card className="mt-3">
-            <div className="text-4xl font-semibold tracking-tight">
-              {pct === null ? '–' : `${pct} %`}
-            </div>
-            <div className="mt-1 text-sm text-soft">
-              {isGoal ? copy.trend.headlineGoal(span) : copy.trend.headlinePct(span)}
-            </div>
-            <div className="mt-2">
-              <DeltaChip delta={delta} span={span} />
-            </div>
-            <div className="-ml-2 mt-3">
-              <TrendChart
-                data={series}
-                tooltipLabel={isGoal ? copy.trend.tooltipGoal : undefined}
-                reference={isGoal ? null : vorher}
-              />
-            </div>
-            <p className="mt-1 text-xs text-faint">
-              {isGoal ? copy.trend.curveGoal : copy.trend.curveDaily(span)}
-              {!isGoal && vorher !== null && <> {copy.trend.previousLine(vorher)}</>}
-            </p>
           </Card>
 
           <MonthReview logs={logs} target={target} showDetails={zeigeDetails} />

@@ -25,6 +25,7 @@ import {
   slipCost,
   weekGoalProgress,
   weekdayStats,
+  yearReview,
 } from './metrics'
 import { shiftKey } from './dates'
 import type { LogEntry } from './types'
@@ -684,5 +685,46 @@ describe('momentumDirection', () => {
     expect(momentumDirection(logs, null, 95, 80)).toBe('up')
     expect(momentumDirection(logs, null, 83, 80)).toBe('even')
     expect(momentumDirection(logs, null, 60, 80)).toBe('down')
+  })
+})
+
+describe('yearReview', () => {
+  it('fängt am 1. Januar an und zeichnet den Rest des Jahres als „kommt noch"', () => {
+    const logs = [mkLog('2025-12-31', false), mkLog('2026-01-01', true), mkLog('2026-01-03', false)]
+    const r = yearReview(logs, 2026, null, '2026-01-05')
+    expect(r.laufend).toBe(true)
+    expect(r.tage).toBe(5)
+    expect(r.tageGesamt).toBe(365)
+    expect(r.onTrack).toBe(1)
+    expect(r.slips).toBe(1)
+    expect(r.pct).toBe(50)
+    expect(r.months).toHaveLength(12)
+    expect(r.months[1]).toHaveLength(28)
+    expect(r.months[0]!.slice(0, 6).map((c) => c.state)).toEqual(['on', 'none', 'off', 'none', 'none', 'future'])
+  })
+
+  it('vergleicht mit dem ganzen Vorjahr', () => {
+    const logs = [mkLog('2025-03-01', true), mkLog('2025-03-02', false), mkLog('2026-01-01', true)]
+    const r = yearReview(logs, 2026, null, '2026-01-02')
+    expect(r.prevPct).toBe(50)
+    expect(r.pct).toBe(100)
+  })
+
+  it('ein vergangenes Jahr ist abgeschlossen, ein noch nicht begonnenes leer', () => {
+    const logs = mkQuote(150, 0.8)
+    const vorbei = yearReview(logs, 2025, null, TODAY)
+    expect(vorbei.laufend).toBe(false)
+    expect(vorbei.bis).toBe('2025-12-31')
+    const nochNicht = yearReview(logs, 2027, null, TODAY)
+    expect(nochNicht.tage).toBe(0)
+    expect(nochNicht.pct).toBe(null)
+    expect(nochNicht.months.flat().every((c) => c.state === 'future')).toBe(true)
+  })
+
+  it('Special Days und Pausen bekommen ihre eigene Farbe', () => {
+    const logs = [mkLog('2026-02-01', true, [], true), { ...mkLog('2026-02-02', false), paused: true }]
+    const feb = yearReview(logs, 2026, null, '2026-02-03').months[1]!
+    expect(feb[0]!.state).toBe('special')
+    expect(feb[1]!.state).toBe('paused')
   })
 })

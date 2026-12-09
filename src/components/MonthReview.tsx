@@ -5,7 +5,7 @@ import { monthReview, type MonthReview as Review } from '../lib/metrics'
 import type { LogEntry } from '../lib/types'
 import { Card } from './ui'
 
-function Stat({ value, label }: { value: string; label: string }) {
+export function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="rounded-xl bg-paper px-3 py-2.5">
       <div className="text-lg font-semibold leading-tight">{value}</div>
@@ -26,7 +26,7 @@ function urteil(r: Review): string {
   return copy.month.even(vor)
 }
 
-function Pfeil({ nach }: { nach: 'links' | 'rechts' }) {
+export function Pfeil({ nach }: { nach: 'links' | 'rechts' }) {
   return (
     <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d={nach === 'links' ? 'M14.5 6 9 12l5.5 6' : 'm9.5 6 5.5 6-5.5 6'} />
