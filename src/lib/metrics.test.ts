@@ -6,7 +6,10 @@ import {
   momentumAsRate,
   momentumChange,
   momentumSeriesFor,
+  momentumDirection,
+  momentumTrail,
   monthReview,
+  nextDayStakes,
   periodPct,
   previousPeriodPct,
   currentRollingPct,
@@ -620,5 +623,54 @@ describe('monthReview', () => {
 
   it('bleibt bei einem Monat ohne Einträge leer statt bei 0 %', () => {
     expect(monthReview(juni, '2026-05', null, TODAY).pct).toBe(null)
+  })
+})
+
+describe('Bounce-Spur', () => {
+  it('endet bei heute und kennt den Zustand jedes Tages', () => {
+    const logs = [mkLog('2026-07-03', true), mkLog('2026-07-05', false)]
+    const trail = momentumTrail(logs, null, 21, TODAY)
+    expect(trail[trail.length - 1]!.date).toBe(TODAY)
+    expect(trail.map((p) => p.state)).toEqual(['on', 'none', 'off', 'none'])
+  })
+
+  it('schneidet auf die gewünschte Länge zu', () => {
+    expect(momentumTrail(mkQuote(150, 0.8), null, 21, TODAY)).toHaveLength(21)
+  })
+})
+
+describe('nextDayStakes', () => {
+  it('unten bringt ein guter Tag viel, oben wenig — beim Ausrutscher umgekehrt', () => {
+    const unten = nextDayStakes(mkQuote(150, 0, 3), null, TODAY)
+    const oben = nextDayStakes(mkQuote(150, 1), null, TODAY)
+    expect(unten.gain).toBeGreaterThan(oben.gain)
+    expect(oben.cost!).toBeGreaterThan(unten.cost!)
+  })
+
+  it('rechnet mit dem offenen Tag, solange er nicht eingetragen ist', () => {
+    const logs = [mkLog('2026-07-05', true)] // Momentum 55 nach gestern
+    expect(nextDayStakes(logs, null, TODAY)).toEqual({ gain: 5, cost: 4 })
+    // Heute schon eingetragen → es geht um morgen, ab dem neuen Stand
+    const mitHeute = [...logs, mkLog(TODAY, true)]
+    expect(nextDayStakes(mitHeute, null, TODAY).gain).toBeLessThan(5)
+  })
+
+  it('Ziel-Habits kennen keinen Ausrutscher', () => {
+    const stakes = nextDayStakes([mkLog('2026-07-01', true)], 3, TODAY)
+    expect(stakes.cost).toBe(null)
+    expect(stakes.gain).toBeGreaterThan(0)
+  })
+})
+
+describe('momentumDirection', () => {
+  it('schweigt bei zu wenig Daten', () => {
+    expect(momentumDirection([mkLog('2026-07-05', true)], null, 55, 100)).toBe(null)
+  })
+
+  it('erkennt, ob es gerade besser oder schlechter läuft als der Schnitt', () => {
+    const logs = mkQuote(150, 0.8)
+    expect(momentumDirection(logs, null, 95, 80)).toBe('up')
+    expect(momentumDirection(logs, null, 83, 80)).toBe('even')
+    expect(momentumDirection(logs, null, 60, 80)).toBe('down')
   })
 })

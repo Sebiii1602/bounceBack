@@ -340,18 +340,29 @@ export function goalMomentumSeries(
   target: number,
   today = todayKey(),
 ): MomentumPoint[] {
-  const map = logMap(logs)
+  return goalMomentumRaw(logMap(logs), target, today).map((p) => ({
+    date: p.date,
+    value: clamp(Math.round(p.value), MOMENTUM.min, MOMENTUM.max),
+  }))
+}
+
+/** Ungerundete Reihe aus einer fertigen Tageskarte — Basis für Was-wäre-wenn. */
+function goalMomentumRaw(
+  map: Map<string, DayValue>,
+  target: number,
+  today: string,
+): { date: string; value: number }[] {
   if (map.size === 0) return []
   const first = [...map.keys()].sort()[0]!
 
-  const out: MomentumPoint[] = []
+  const out: { date: string; value: number }[] = []
   let value: number = MOMENTUM.start
   for (let d = first; d <= today; d = shiftKey(d, 1)) {
     const { done, paused } = countWindow(map, d)
     const soll = effectiveTarget(target, paused)
     const ziel = soll === 0 ? value : Math.min(1, done / soll) * MOMENTUM.onTarget
     value += MOMENTUM.rate * (ziel - value)
-    out.push({ date: d, value: clamp(Math.round(value), MOMENTUM.min, MOMENTUM.max) })
+    out.push({ date: d, value })
   }
   return out
 }
@@ -542,6 +553,93 @@ export function momentumChange(series: MomentumPoint[], days = 7): number | null
 export function momentumAsRate(value: number): number {
   const boden = MOMENTUM.offTarget[2]
   return clamp(Math.round(((value - boden) / (MOMENTUM.onTarget - boden)) * 100), 0, 100)
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Bounce-Spur: Momentum als springender Ball statt als Zahl
+// ──────────────────────────────────────────────────────────────────────────
+
+export interface TrailPoint {
+  date: string
+  value: number
+  state: WeekDayState
+}
+
+/**
+ * Momentum der letzten `days` Tage, jeder Tag mit seinem Zustand. Die Reihe
+ * endet immer bei `today` und ist lückenlos — vor dem ersten Eintrag fehlen
+ * die Tage einfach, damit die Spur rechtsbündig beim Heute endet.
+ */
+export function momentumTrail(
+  logs: LogEntry[],
+  target: number | null,
+  days: number,
+  today = todayKey(),
+): TrailPoint[] {
+  const map = logMap(logs)
+  const from = shiftKey(today, -(days - 1))
+  return momentumSeriesFor(logs, target, today)
+    .filter((p) => p.date >= from)
+    .map((p) => ({ ...p, state: map.get(p.date)?.kind ?? 'none' }))
+}
+
+export interface Stakes {
+  /** Wie weit ein guter nächster Tag den Ball hebt. */
+  gain: number
+  /** Wie weit ein Ausrutscher (mittel) ihn senkt — null bei Ziel-Habits. */
+  cost: number | null
+}
+
+/**
+ * Was der nächste eintragbare Tag bewegt. Ist `day` noch offen, geht es um
+ * ihn, sonst um den Tag danach.
+ *
+ * Das macht die Asymmetrie sichtbar, ohne dass man die Formel kennen muss:
+ * Unten bringt ein guter Tag viel und ein Ausrutscher kostet wenig, oben ist
+ * es umgekehrt. Bewusst als Gewinn formuliert — die Zahl soll ziehen, nicht
+ * drohen.
+ */
+export function nextDayStakes(
+  logs: LogEntry[],
+  target: number | null,
+  day = todayKey(),
+): Stakes {
+  const map = logMap(logs)
+  if (target !== null) {
+    const simDay = map.get(day)?.kind === 'on' ? shiftKey(day, 1) : day
+    const letzter = (m: Map<string, DayValue>): number => {
+      const reihe = goalMomentumRaw(m, target, simDay)
+      return reihe.length > 0 ? reihe[reihe.length - 1]!.value : MOMENTUM.start
+    }
+    const mit = new Map(map).set(simDay, { kind: 'on', severity: 2 })
+    return { gain: Math.round(letzter(mit) - letzter(map)), cost: null }
+  }
+  const simDay = map.has(day) ? shiftKey(day, 1) : day
+  const base = currentMomentumRaw(logs, shiftKey(simDay, -1))
+  return {
+    gain: Math.round(MOMENTUM.rate * (MOMENTUM.onTarget - base)),
+    cost: Math.round(MOMENTUM.rate * (base - MOMENTUM.offTarget[2])),
+  }
+}
+
+export type MomentumDirection = 'up' | 'even' | 'down'
+
+/**
+ * Läuft es gerade besser oder schlechter als der Schnitt? Vergleicht, welche
+ * Quote das Momentum bedeutet, mit der tatsächlichen Quote. Erst ab ein paar
+ * Einträgen — mit drei Tagen Daten wäre jede Richtung Zufall.
+ */
+export function momentumDirection(
+  logs: LogEntry[],
+  target: number | null,
+  momentum: number,
+  schnitt: number | null,
+): MomentumDirection | null {
+  if (schnitt === null || logMap(logs).size < 7) return null
+  // Bei Ziel-Habits pendelt Momentum direkt um die Zielerfüllung, ohne Boden
+  const impliziert = target === null ? momentumAsRate(momentum) : momentum
+  const diff = impliziert - schnitt
+  return diff >= 5 ? 'up' : diff <= -5 ? 'down' : 'even'
 }
 
 // ──────────────────────────────────────────────────────────────────────────

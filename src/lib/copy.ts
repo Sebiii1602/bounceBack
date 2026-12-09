@@ -84,14 +84,25 @@ export const copy = {
     goalDone: 'Gemacht',
     goalProgress: (done: number, target: number) => `Diese Woche: ${done} von ${target}`,
     goalReached: (target: number) => `Ziel erreicht — ${target} von ${target}`,
-    goalStat: (pct: string, momentum: number) => `Ziel: ${pct} · Momentum ${momentum}`,
-    slipCost: (from: number, to: number) => `Ein Ausrutscher heute: Momentum ${from} → ${to}`,
+    goalStat: (pct: string, richtung: string | null) =>
+      richtung === null ? `Ziel: ${pct}` : `Ziel: ${pct} · ${richtung}`,
+    slipCost: (n: number) =>
+      n > 0 ? `Ein Ausrutscher heute kostet −${n}` : 'Ein Ausrutscher heute kostet gerade kaum etwas',
     emptyTitle: 'Leg deinen ersten Habit an',
     emptyHint: 'Das, worum es gerade geht. Weitere kannst du später unter „Mehr“ hinzufügen.',
     modeHint: 'Aktives (Gym) trägst du am selben Tag ein — Lassen (z. B. Rauchen) erst am Folgetag, wenn der Tag rum ist.',
     habitNamePlaceholder: 'Name des Habits',
     start: 'Los geht’s',
-    statLine: (pct: string, momentum: number) => `30 Tage: ${pct} · Momentum ${momentum}`,
+    statLine: (pct: string, richtung: string | null) =>
+      richtung === null ? `30 Tage: ${pct}` : `30 Tage: ${pct} · ${richtung}`,
+    direction: { up: 'zieht an', even: 'hält', down: 'lässt nach' } as Record<
+      'up' | 'even' | 'down',
+      string
+    >,
+    stakeGain: 'Nächster guter Tag',
+    stakeTop: 'Ganz oben — jetzt zählt Halten',
+    stakeCost: (n: number) => `Ein Ausrutscher kostet −${n}`,
+    trailLabel: (n: number) => `Momentum der letzten ${n} Tage`,
   },
 
   trend: {
@@ -108,17 +119,16 @@ export const copy = {
     curveGoal: 'Kurve: Zielerfüllung der jeweils letzten sieben Tage.',
     tooltipGoal: 'Ziel erfüllt',
     momentum: 'Momentum',
-    momentumMeans: (pct: number) => `So sieht es aus, wenn rund ${pct} % der Tage on track sind.`,
     momentumAhead: 'Die letzten Tage liefen besser als dein 30-Tage-Schnitt — es zieht gerade an.',
     momentumBehind: 'Die letzten Tage liefen schwächer als dein 30-Tage-Schnitt.',
     momentumEven: 'Deckt sich mit deinem 30-Tage-Schnitt.',
-    momentumUp: (n: number) => `+${n} in 7 Tagen`,
-    momentumDown: (n: number) => `${n} in 7 Tagen`,
-    momentumFlat: 'unverändert in 7 Tagen',
     momentumHint: 'Folgt deinen letzten Wochen — steigt mit guten Tagen, dippt bei Ausrutschern, stürzt nie ab.',
     momentumInfoLabel: 'Was ist Momentum?',
     momentumInfo:
-      'Dein Ausdauerbalken. Jeder eingetragene Tag zieht ihn ein Stück zu sich: ein On-track-Tag (auch Special Days) nach oben, ein Ausrutscher nach unten — je nach Stärke unterschiedlich weit. Neuere Tage wiegen dabei schwerer als alte. Dadurch pendelt er sich ungefähr dort ein, wo deine Quote der letzten Wochen liegt: rund 83 bei 80 % on track, rund 92 bei 90 %. Aus einem Tief kommst du schnell hoch, weil dort jeder gute Tag viel bringt — weiter oben wird Halten zäher, und ein Ausrutscher kostet oben mehr als unten. Tage ohne Eintrag ändern nichts. Kurz: Die 30-Tage-% zeigen deinen Schnitt, Momentum zeigt, wie es gerade läuft.',
+      'Der Ball zeigt, wie es gerade läuft. Jeder eingetragene Tag zieht ihn ein Stück zu sich: ein On-track-Tag (auch Special Days) nach oben, ein Ausrutscher nach unten — je nach Stärke unterschiedlich weit. Neuere Tage wiegen dabei schwerer als alte. Aus einem Tief kommst du schnell hoch, weil dort jeder gute Tag viel bringt; weiter oben wird Halten zäher, und ein Ausrutscher kostet oben mehr als unten. Deshalb ändert sich die Zahl hinter „Nächster guter Tag“ ständig. Tage ohne Eintrag ändern nichts. Kurz: Die 30-Tage-% zeigen deinen Schnitt, der Ball zeigt die Richtung.',
+    trailFrom: (n: number) => `vor ${n} Tagen`,
+    trailToday: 'heute',
+    trailYesterday: 'gestern',
     days: (n: number) => `${n} Tage`,
     patterns: 'Muster',
     patternsEmpty: 'Noch nicht genug Daten — Muster erscheinen nach ein paar Einträgen.',

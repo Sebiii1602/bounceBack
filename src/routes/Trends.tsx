@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, sortHabits } from '../lib/db'
 import { copy } from '../lib/copy'
-import { shiftKey, todayKey, yesterdayKey } from '../lib/dates'
+import { todayKey, yesterdayKey } from '../lib/dates'
 import { MIN_RELAPSES_FOR_PATTERNS } from '../lib/config'
 import { mayShowDetails, useRevealed } from '../lib/privacy'
 import {
   currentRollingPct,
   goalSeries,
-  momentumAsRate,
-  momentumChange,
-  momentumSeriesFor,
+  momentumDirection,
+  momentumTrail,
+  nextDayStakes,
   periodPct,
   previousPeriodPct,
   relapseLogs,
@@ -22,8 +22,7 @@ import type { LogEntry } from '../lib/types'
 import { Card, PageTitle, SectionLabel } from '../components/ui'
 import { HabitSwitcher } from '../components/HabitSwitcher'
 import { TrendChart } from '../components/TrendChart'
-import { MomentumChart } from '../components/MomentumChart'
-import { MomentumGauge } from '../components/MomentumGauge'
+import { BounceTrail, StakesLine } from '../components/BounceTrail'
 import { MonthReview } from '../components/MonthReview'
 
 const SPANS = [30, 60, 90] as const
@@ -144,34 +143,30 @@ export function Trends() {
         : rollingSeries(logs ?? [], span, span, anchor),
     [logs, span, anchor, isGoal, target],
   )
-  const momentumAll = useMemo(
-    () => momentumSeriesFor(logs ?? [], target, anchor),
-    [logs, target, anchor],
+  const trail = useMemo(
+    () => momentumTrail(logs ?? [], target, span, anchor),
+    [logs, target, span, anchor],
   )
-  const momentumData = useMemo(() => {
-    const from = shiftKey(anchor, -(span - 1))
-    return momentumAll.filter((p) => p.date >= from)
-  }, [momentumAll, span, anchor])
 
   if (habits === undefined || logs === undefined) return null
 
   const pct = periodPct(logs, target, span, anchor)
   const vorher = previousPeriodPct(logs, target, span, anchor)
   const delta = pct === null || vorher === null ? null : pct - vorher
-  const momentum = momentumAll.length > 0 ? momentumAll[momentumAll.length - 1]!.value : 50
-  const momentumWoche = momentumChange(momentumAll, 7)
-  const impliziert = momentumAsRate(momentum)
+  const momentum = trail.length > 0 ? trail[trail.length - 1]!.value : 50
   // Momentum gegen den 30-Tage-Schnitt — bewusst fest, nicht am Umschalter
   // oben: Die Aussage „zieht gerade an" braucht einen stabilen Bezugspunkt.
   const schnitt30 = isGoal ? periodPct(logs, target, 30, anchor) : currentRollingPct(logs, 30, anchor)
+  const richtung = momentumDirection(logs, target, momentum, schnitt30)
   const lage =
-    schnitt30 === null
-      ? null
-      : impliziert - schnitt30 >= 5
-        ? copy.trend.momentumAhead
-        : schnitt30 - impliziert >= 5
-          ? copy.trend.momentumBehind
-          : copy.trend.momentumEven
+    richtung === 'up'
+      ? copy.trend.momentumAhead
+      : richtung === 'down'
+        ? copy.trend.momentumBehind
+        : richtung === 'even'
+          ? copy.trend.momentumEven
+          : null
+  const stakes = nextDayStakes(logs, target, anchor)
 
   return (
     <div>
@@ -201,6 +196,9 @@ export function Trends() {
           <Card>
             <div className="flex items-start justify-between">
               <SectionLabel>{copy.trend.momentum}</SectionLabel>
+              <span className="ml-auto mr-1 text-sm text-soft">
+                {richtung === null ? '' : copy.today.direction[richtung]}
+              </span>
               <button
                 type="button"
                 aria-label={copy.trend.momentumInfoLabel}
@@ -221,27 +219,21 @@ export function Trends() {
                 {copy.trend.momentumInfo}
               </p>
             )}
-            <MomentumGauge value={momentum} change={momentumWoche} />
-            <div className="mt-1 text-center">
-              <span className="text-xs text-faint">
-                {momentumWoche === null
-                  ? ''
-                  : momentumWoche > 0
-                    ? copy.trend.momentumUp(momentumWoche)
-                    : momentumWoche < 0
-                      ? copy.trend.momentumDown(momentumWoche)
-                      : copy.trend.momentumFlat}
-              </span>
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-soft">
-              {copy.trend.momentumMeans(impliziert)}
-              {lage !== null && <> {lage}</>}
-            </p>
-            {momentumData.length > 1 && (
-              <div className="-ml-2 mt-3">
-                <MomentumChart data={momentumData} />
+            <div className="mt-2">
+              <BounceTrail
+                points={trail}
+                slots={span}
+                height={110}
+                everyDay={isGoal}
+                label={copy.today.trailLabel(span)}
+              />
+              <div className="mt-1 flex justify-between text-[11px] text-faint">
+                <span>{copy.trend.trailFrom(span)}</span>
+                <span>{anchor === todayKey() ? copy.trend.trailToday : copy.trend.trailYesterday}</span>
               </div>
-            )}
+            </div>
+            <StakesLine stakes={stakes} className="mt-3 border-t border-line pt-3" />
+            {lage !== null && <p className="mt-3 text-sm leading-relaxed text-soft">{lage}</p>}
           </Card>
 
           <Card className="mt-3">

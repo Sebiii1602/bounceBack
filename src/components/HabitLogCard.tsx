@@ -11,8 +11,12 @@ import {
   currentStreak,
   goalPerfectWeeks,
   lastSevenDays,
+  momentumDirection,
+  momentumTrail,
+  nextDayStakes,
   pausedUntil,
   perfectWeekCount,
+  periodPct,
   weekGoalProgress,
 } from '../lib/metrics'
 import type { Habit } from '../lib/types'
@@ -25,7 +29,11 @@ import { DailyPrompt, promptWasRead } from './DailyPrompt'
 import { displayName, mayShowDetails, useRevealed } from '../lib/privacy'
 import { AudioRecorder } from './AudioRecorder'
 import { PausePicker } from './PausePicker'
+import { BounceTrail, StakesLine } from './BounceTrail'
 import { RecordingList } from './RecordingList'
+
+/** Drei Wochen: genug, um einen Ausrutscher und das Zurückkommen zu sehen. */
+const TRAIL_DAYS = 21
 
 const MedKitIcon = (
   <>
@@ -68,6 +76,11 @@ export function HabitLogCard({ habit }: { habit: Habit }) {
       ? currentRollingPct(alle, 30, day)
       : null
   const momentum = isGoal ? currentGoalMomentum(alle, target, day) : currentMomentum(alle, day)
+  const schnitt30 = isGoal ? periodPct(alle, target, 30, day) : pct
+  const richtungKey = momentumDirection(alle, target, momentum, schnitt30)
+  const richtung = richtungKey === null ? null : copy.today.direction[richtungKey]
+  const trail = momentumTrail(alle, target, TRAIL_DAYS, day)
+  const stakes = nextDayStakes(alle, target, day)
   const week = lastSevenDays(alle, today)
   const perfect = isGoal ? goalPerfectWeeks(alle, target) : perfectWeekCount(alle)
   const wochenstand = isGoal ? weekGoalProgress(alle, target, today) : null
@@ -96,8 +109,8 @@ export function HabitLogCard({ habit }: { habit: Habit }) {
         <h2 className="text-base font-semibold">{displayName(habit, revealed)}</h2>
         <span className="shrink-0 text-xs text-faint">
           {isGoal
-            ? copy.today.goalStat(pct === null ? '–' : `${pct} %`, momentum)
-            : copy.today.statLine(pct === null ? '–' : `${pct} %`, momentum)}
+            ? copy.today.goalStat(pct === null ? '–' : `${pct} %`, richtung)
+            : copy.today.statLine(pct === null ? '–' : `${pct} %`, richtung)}
         </span>
       </div>
       {sameDay ? (
@@ -246,6 +259,20 @@ export function HabitLogCard({ habit }: { habit: Habit }) {
           <div className="mt-2">
             <RecordingList habitId={habit.id} date={day} />
           </div>
+        </div>
+      )}
+      {/* Momentum unter den Knöpfen: Nach „On track“ hüpft der Ball genau dort,
+          wo man gerade hinschaut. */}
+      {logs !== undefined && trail.length > 1 && (
+        <div className="mt-4 border-t border-line pt-3">
+          <BounceTrail
+            points={trail}
+            slots={TRAIL_DAYS}
+            height={56}
+            everyDay={isGoal}
+            label={copy.today.trailLabel(TRAIL_DAYS)}
+          />
+          {pauseBis === null && <StakesLine stakes={stakes} className="mt-2" />}
         </div>
       )}
       <WeekProgress

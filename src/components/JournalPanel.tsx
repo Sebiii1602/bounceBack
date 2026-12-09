@@ -48,7 +48,7 @@ export function JournalPanel({ habit, date }: { habit: Habit; date: string }) {
         <p className="mt-1 text-sm text-soft">{copy.today.journalHint}</p>
         {logs !== undefined && (
           <p className="mt-2 text-xs tabular-nums text-faint">
-            {copy.today.slipCost(cost.from, cost.to)}
+            {copy.today.slipCost(cost.from - cost.to)}
           </p>
         )}
       </div>
